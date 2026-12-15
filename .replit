@@ -1,0 +1,35 @@
+modules = ["nodejs-24", "python-base-3.13", "postgresql-16"]
+
+[deployment]
+router = "application"
+deploymentTarget = "autoscale"
+
+[deployment.postBuild]
+args = ["pnpm", "store", "prune"]
+env = { "CI" = "true" }
+
+[workflows]
+runButton = "Project"
+
+[agent]
+stack = "PNPM_WORKSPACE"
+expertMode = true
+
+[postMerge]
+path = "scripts/post-merge.sh"
+timeoutMs = 20000
+
+[userenv]
+
+[userenv.shared]
+
+[userenv.development]
+TELEGRAM_MINI_APP_URL = "https://ucanuz.replit.app/"
+TELEGRAM_WEBHOOK_URL = "https://ucanuz.replit.app/api/telegram/webhook"
+
+[userenv.production]
+TELEGRAM_MINI_APP_URL = "https://ucanuz.replit.app/"
+TELEGRAM_WEBHOOK_URL = "https://ucanuz.replit.app/api/telegram/webhook"
+
+[nix]
+channel = "stable-25_05"

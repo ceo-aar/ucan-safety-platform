@@ -1,0 +1,710 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: U•CAN consumer product safety and report management API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: reports
+    description: Consumer reports and tracking
+  - name: evidence
+    description: Camera evidence capture and storage
+  - name: analysis
+    description: Preliminary product safety analysis
+  - name: profile
+    description: Consumer profile
+  - name: telegram
+    description: Telegram Mini App authentication and bot onboarding
+  - name: admin
+    description: Restricted administrative operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /reports:
+    get:
+      operationId: listReports
+      tags: [reports]
+      summary: List reports belonging to the signed-in user
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema: { type: string }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/ReportStatus" }
+        - name: category
+          in: query
+          required: false
+          schema: { type: string }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Report page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportList" }
+    post:
+      operationId: createReport
+      tags: [reports]
+      summary: Create an unsubmitted report draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportInput" }
+      responses:
+        "201":
+          description: Draft created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+  /reports/{id}:
+    get:
+      operationId: getReport
+      tags: [reports]
+      summary: Get a report and its evidence
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Report detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportDetail" }
+        "404": { description: Report not found }
+  /reports/{id}/submit:
+    post:
+      operationId: submitReport
+      tags: [reports]
+      summary: Confirm and submit a report into U•CAN
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportConfirmation" }
+      responses:
+        "200":
+          description: Report accepted by U•CAN
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+  /reports/{id}/timeline:
+    get:
+      operationId: getReportTimeline
+      tags: [reports]
+      summary: Get events that actually occurred for a report
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Status timeline
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TimelineEvent" }
+  /evidence/upload-session:
+    post:
+      operationId: createEvidenceUpload
+      tags: [evidence]
+      summary: Create a private upload session for live-captured evidence
+      description: The client must capture evidence in-app. Gallery uploads are not accepted by the consumer interface.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EvidenceUploadInput" }
+      responses:
+        "201":
+          description: Upload session created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EvidenceUploadSession" }
+  /evidence/complete:
+    post:
+      operationId: completeEvidenceUpload
+      tags: [evidence]
+      summary: Complete an evidence upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EvidenceCompleteInput" }
+      responses:
+        "200":
+          description: Evidence ready to attach to a report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Evidence" }
+  /evidence/{id}:
+    get:
+      operationId: getEvidence
+      tags: [evidence]
+      summary: Get evidence metadata and its protected viewing URL
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Evidence metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Evidence" }
+        "404": { description: Evidence not found }
+    delete:
+      operationId: deleteEvidence
+      tags: [evidence]
+      summary: Delete unsubmitted evidence owned by the signed-in user
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Evidence deleted }
+  /ai/analyze:
+    post:
+      operationId: analyzeEvidence
+      tags: [analysis]
+      summary: Analyze captured product evidence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnalysisInput" }
+      responses:
+        "200":
+          description: Preliminary structured analysis
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalysisResult" }
+        "503": { description: AI integration is not configured or unavailable }
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [profile]
+      summary: Get the signed-in user's profile
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+    patch:
+      operationId: updateProfile
+      tags: [profile]
+      summary: Update the signed-in user's profile preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileUpdate" }
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+  /telegram/config:
+    get:
+      operationId: getTelegramConfig
+      tags: [telegram]
+      summary: Get public Telegram bot and Mini App URLs
+      responses:
+        "200":
+          description: Public Telegram entry configuration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramConfig" }
+  /telegram/auth:
+    post:
+      operationId: telegramAuth
+      tags: [telegram]
+      summary: Verify Telegram Mini App initData and create an application session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelegramAuthInput" }
+      responses:
+        "200":
+          description: Authenticated Telegram user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramSession" }
+        "401": { description: Invalid Telegram data or incomplete bot onboarding }
+  /telegram/session:
+    get:
+      operationId: getTelegramSession
+      tags: [telegram]
+      summary: Get the current Telegram-authenticated application session
+      responses:
+        "200":
+          description: Current authenticated session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramSession" }
+        "401": { description: No valid application session }
+  /telegram/logout:
+    post:
+      operationId: telegramLogout
+      tags: [telegram]
+      summary: End the current application session
+      responses:
+        "200":
+          description: Session cookie cleared
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramLogout" }
+  /telegram/webhook:
+    post:
+      operationId: telegramWebhook
+      tags: [telegram]
+      summary: Receive Telegram bot updates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelegramWebhookInput" }
+      responses:
+        "200":
+          description: Update accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramWebhookAck" }
+        "401": { description: Invalid Telegram webhook secret }
+  /admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin]
+      summary: Get database-backed administration metrics
+      responses:
+        "200":
+          description: Report counts and recent activity
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminDashboard" }
+  /admin/users:
+    get:
+      operationId: listAdminUsers
+      tags: [admin]
+      summary: List Telegram accounts for Super Admin role management
+      responses:
+        "200":
+          description: Registered Telegram accounts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUsersResponse" }
+        "403": { description: Super Admin access required }
+  /admin/users/{telegramId}/role:
+    patch:
+      operationId: updateAdminUserRole
+      tags: [admin]
+      summary: Grant or revoke the ADMIN role
+      parameters:
+        - { name: telegramId, in: path, required: true, schema: { type: string, pattern: "^[0-9]{1,20}$" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminUserRoleUpdate" }
+      responses:
+        "200":
+          description: Updated Telegram account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUser" }
+        "400": { description: Invalid role update }
+        "403": { description: Super Admin access required }
+        "404": { description: Telegram account not found }
+        "409": { description: Protected roles or concurrent role changes cannot be modified }
+  /admin/reports:
+    get:
+      operationId: listAdminReports
+      tags: [admin]
+      summary: Search and filter all reports for authorized administrators
+      parameters:
+        - { name: search, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/ReportStatus" } }
+        - { name: category, in: query, required: false, schema: { type: string } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: Admin report page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportList" }
+  /admin/reports/export:
+    get:
+      operationId: exportAdminReports
+      tags: [admin]
+      summary: Download a filtered report export in CSV format
+      parameters:
+        - { name: search, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/ReportStatus" } }
+        - { name: category, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: UTF-8 CSV export
+          content:
+            text/csv:
+              schema: { type: string }
+  /admin/reports/{id}/status:
+    patch:
+      operationId: updateReportStatus
+      tags: [admin]
+      summary: Change report status and record an audit event
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportStatusUpdate" }
+      responses:
+        "200":
+          description: Updated report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+  /integrations/status:
+    get:
+      operationId: getIntegrationStatus
+      tags: [admin]
+      summary: Show which external capabilities are configured
+      responses:
+        "200":
+          description: Integration readiness
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/IntegrationStatus" }
+  /events:
+    get:
+      operationId: subscribeReportEvents
+      tags: [reports]
+      summary: Subscribe to authenticated report updates
+      description: Server-sent events stream. EventSource reconnects automatically when the connection drops.
+      responses:
+        "200":
+          description: Event stream for the signed-in user or authorized staff
+          content:
+            text/event-stream:
+              schema: { type: string }
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    ReportStatus:
+      type: string
+      enum: [Yangi, "Ko'rib chiqilmoqda", "Qo'shimcha ma'lumot kerak", "Hal etildi", "Rad etildi"]
+    EvidenceKind:
+      type: string
+      enum: [photo, video]
+    Report:
+      type: object
+      required: [id, reportId, productCategory, violationTypes, description, status, createdAt, updatedAt, evidenceCount]
+      properties:
+        id: { type: string, format: uuid }
+        reportId: { type: string }
+        productCategory: { type: string }
+        productName: { type: ["string", "null"] }
+        violationTypes:
+          type: array
+          items: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/ReportStatus" }
+        locationAddress: { type: ["string", "null"] }
+        latitude: { type: ["number", "null"] }
+        longitude: { type: ["number", "null"] }
+        aiConfidence: { type: ["number", "null"], minimum: 0, maximum: 1 }
+        suggestedAuthority: { type: ["string", "null"] }
+        evidenceCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Evidence:
+      type: object
+      required: [id, kind, objectPath, capturedAt, contentType, sizeBytes, sha256, viewUrl]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/EvidenceKind" }
+        objectPath: { type: string }
+        capturedAt: { type: string, format: date-time }
+        contentType: { type: string }
+        sizeBytes: { type: integer }
+        sha256: { type: string }
+        viewUrl: { type: string }
+        latitude: { type: ["number", "null"] }
+        longitude: { type: ["number", "null"] }
+        accuracyMeters: { type: ["number", "null"] }
+    ReportDetail:
+      allOf:
+        - $ref: "#/components/schemas/Report"
+        - type: object
+          required: [evidence, timeline]
+          properties:
+            evidence:
+              type: array
+              items: { $ref: "#/components/schemas/Evidence" }
+            timeline:
+              type: array
+              items: { $ref: "#/components/schemas/TimelineEvent" }
+            aiAnalysis:
+              anyOf:
+                - $ref: "#/components/schemas/AnalysisResult"
+                - type: "null"
+    ReportList:
+      type: object
+      required: [items, total, page, pageSize]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Report" }
+        total: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    TimelineEvent:
+      type: object
+      required: [id, event, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        event: { type: string }
+        status: { $ref: "#/components/schemas/ReportStatus" }
+        note: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+    ReportInput:
+      type: object
+      required: [productCategory, violationTypes, description, evidenceIds]
+      properties:
+        productCategory: { type: string, minLength: 1 }
+        productName: { type: ["string", "null"] }
+        violationTypes:
+          type: array
+          minItems: 1
+          items: { type: string }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+        locationAddress: { type: ["string", "null"] }
+        latitude: { type: ["number", "null"], minimum: -90, maximum: 90 }
+        longitude: { type: ["number", "null"], minimum: -180, maximum: 180 }
+        accuracyMeters: { type: ["number", "null"], minimum: 0 }
+        evidenceIds:
+          type: array
+          items: { type: string, format: uuid }
+        suggestedAuthority: { type: ["string", "null"] }
+        aiAnalysis:
+          anyOf:
+            - $ref: "#/components/schemas/AnalysisResult"
+            - type: "null"
+    ReportConfirmation:
+      type: object
+      required: [confirmation]
+      properties:
+        confirmation: { type: boolean, const: true }
+    EvidenceUploadInput:
+      type: object
+      required: [name, size, contentType, kind, capturedAt, sha256]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        size: { type: integer, minimum: 1, maximum: 52428800 }
+        contentType: { type: string, enum: [image/jpeg, image/png, video/webm, video/mp4] }
+        kind: { $ref: "#/components/schemas/EvidenceKind" }
+        capturedAt: { type: string, format: date-time }
+        sha256: { type: string, pattern: "^[a-fA-F0-9]{64}$" }
+        latitude: { type: ["number", "null"], minimum: -90, maximum: 90 }
+        longitude: { type: ["number", "null"], minimum: -180, maximum: 180 }
+        accuracyMeters: { type: ["number", "null"], minimum: 0 }
+    EvidenceUploadSession:
+      type: object
+      required: [evidenceId, uploadURL, objectPath]
+      properties:
+        evidenceId: { type: string, format: uuid }
+        uploadURL: { type: string, format: uri }
+        objectPath: { type: string }
+    EvidenceCompleteInput:
+      type: object
+      required: [evidenceId]
+      properties:
+        evidenceId: { type: string, format: uuid }
+    AnalysisInput:
+      type: object
+      required: [evidenceIds]
+      properties:
+        evidenceIds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { type: string, format: uuid }
+    AnalysisResult:
+      type: object
+      required: [productCategory, detectedIssues, confidence, explanation, requiresHumanReview, preliminary]
+      properties:
+        productCategory: { type: ["string", "null"] }
+        productName: { type: ["string", "null"] }
+        barcode: { type: ["string", "null"] }
+        expirationDate: { type: ["string", "null"], format: date }
+        manufacturingDate: { type: ["string", "null"], format: date }
+        detectedIssues:
+          type: array
+          items: { type: string }
+        labelText:
+          type: array
+          items: { type: string }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        explanation: { type: string }
+        requiresHumanReview: { type: boolean }
+        preliminary: { type: boolean, const: true }
+    Profile:
+      type: object
+      required: [id, fullName, email, telegramId, totalReports, resolvedReports, language, notificationsEnabled]
+      properties:
+        id: { type: string }
+        fullName: { type: string }
+        email: { type: string }
+        telegramId: { type: string }
+        phone: { type: ["string", "null"] }
+        totalReports: { type: integer }
+        resolvedReports: { type: integer }
+        language: { type: string, enum: [uz, ru, en] }
+        notificationsEnabled: { type: boolean }
+    TelegramUserRole:
+      type: string
+      enum: [CONSUMER, REVIEWER, ADMIN, SUPER_ADMIN]
+    TelegramSessionUser:
+      type: object
+      required: [id, telegramId, fullName, phone, role]
+      properties:
+        id: { type: string }
+        telegramId: { type: string }
+        fullName: { type: string }
+        phone: { type: ["string", "null"] }
+        role: { $ref: "#/components/schemas/TelegramUserRole" }
+    TelegramSession:
+      type: object
+      required: [user]
+      properties:
+        user: { $ref: "#/components/schemas/TelegramSessionUser" }
+    TelegramConfig:
+      type: object
+      required: [botUrl, miniAppUrl]
+      properties:
+        botUrl: { type: ["string", "null"] }
+        miniAppUrl: { type: ["string", "null"] }
+    TelegramAuthInput:
+      type: object
+      required: [initData]
+      properties:
+        initData: { type: string, minLength: 1, maxLength: 8192 }
+    TelegramLogout:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean, const: true }
+    TelegramWebhookInput:
+      type: object
+      required: [update_id]
+      properties:
+        update_id: { type: integer }
+        message:
+          type: object
+          additionalProperties: true
+      additionalProperties: true
+    TelegramWebhookAck:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean, const: true }
+    ProfileUpdate:
+      type: object
+      properties:
+        fullName: { type: string, minLength: 1, maxLength: 160 }
+        language: { type: string, enum: [uz, ru, en] }
+        notificationsEnabled: { type: boolean }
+    ReportStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/ReportStatus" }
+        reason: { type: ["string", "null"], maxLength: 2000 }
+        publicComment: { type: ["string", "null"], maxLength: 2000 }
+        internalNote: { type: ["string", "null"], maxLength: 2000 }
+    AdminDashboard:
+      type: object
+      required: [total, newReports, underReview, resolved, rejected, averageProcessingHours, categories, recentActivity]
+      properties:
+        total: { type: integer }
+        newReports: { type: integer }
+        underReview: { type: integer }
+        resolved: { type: integer }
+        rejected: { type: integer }
+        averageProcessingHours: { type: ["number", "null"] }
+        categories:
+          type: array
+          items: { $ref: "#/components/schemas/CategoryCount" }
+        recentActivity:
+          type: array
+          items: { $ref: "#/components/schemas/TimelineEvent" }
+    AdminUser:
+      type: object
+      required: [telegramId, fullName, phone, role, createdAt]
+      properties:
+        telegramId: { type: string, pattern: "^[0-9]{1,20}$" }
+        fullName: { type: string }
+        phone: { type: ["string", "null"] }
+        role: { type: string, enum: [CONSUMER, REVIEWER, ADMIN, SUPER_ADMIN] }
+        createdAt: { type: string, format: date-time }
+    AdminUsersResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUser" }
+    AdminUserRoleUpdate:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [CONSUMER, ADMIN] }
+    CategoryCount:
+      type: object
+      required: [category, count]
+      properties:
+        category: { type: string }
+        count: { type: integer }
+    IntegrationStatus:
+      type: object
+      required: [name, state, detail]
+      properties:
+        name: { type: string }
+        state: { type: string, enum: [configured, not_configured, operational, error] }
+        detail: { type: string }
+
